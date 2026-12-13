@@ -338,7 +338,16 @@ def ensure_apk():
     if _app_installed():
         return
     apk = None
-    if os.environ.get("GITHUB_ACTIONS") == "true":
+    pinned_ver = os.environ.get("LYNKCO_APK_VERSION", "").strip().lstrip("V")
+    if pinned_ver:
+        # 钉死 APK 版本（本地实测成功的是 4.2.7；最新版壳在 libndk/
+        # 调试下 resume 即断连，2026-12-14 CI 两次同型失败）
+        apk = os.path.join(TOOLS_DIR, f"lynkco-v{pinned_ver}.apk")
+        if not os.path.exists(apk):
+            os.makedirs(TOOLS_DIR, exist_ok=True)
+            _download(f"https://app-cdn.lynkco.com/android/"
+                      f"lynkco-64-v{pinned_ver}.apk", apk, 316)
+    elif os.environ.get("GITHUB_ACTIONS") == "true":
         # 写死上游仓库：fork 无 Release（fork 不复制 Release），动态拼
         # GITHUB_REPOSITORY 在 fork 上必然 404；失败仍有官方 CDN 兜底
         rel_url = ("https://github.com/shovelshit/LynkCoHelper/releases/download/"
@@ -931,6 +940,7 @@ def run_once():
         idx = child.expect(BREAKPOINT_PATTERNS + [pexpect.EOF, pexpect.TIMEOUT],
                            timeout=_vt(90))
         if idx == len(BREAKPOINT_PATTERNS):
+            _dump_device_diagnostics("resume 后断连（等断点期间 EOF）")
             raise Disconnected("等待断点期间 jdb 已退出（EOF）")
         if idx < len(BREAKPOINT_PATTERNS):
             print("\n[+] Breakpoint hit!")
